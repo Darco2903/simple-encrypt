@@ -10,6 +10,19 @@ type RangeTransform = {
     readStart: number;
 };
 
+/**
+ * Runs one chunk through its own cipher or decipher. In CTR mode `final()` returns nothing, so the
+ * output of `update()` is returned as is, instead of being copied by Buffer.concat.
+ */
+function runChunk(
+    c: { update(data: Buffer): Buffer<ArrayBuffer>; final(): Buffer<ArrayBuffer> },
+    chunk: Buffer,
+): Buffer<ArrayBuffer> {
+    const out = c.update(chunk);
+    const rest = c.final();
+    return rest.length === 0 ? out : Buffer.concat([out, rest]);
+}
+
 export class AES_256_CTR extends Base {
     public readonly CHUNK_SIZE = 1024 * 1024; // 1 MB
 
@@ -31,7 +44,7 @@ export class AES_256_CTR extends Base {
                 try {
                     const iv = self.ivForChunk(chunkIndex++);
                     const cipher = createCipheriv(self.algorithm, self.key.key, iv);
-                    const encrypted = Buffer.concat([cipher.update(chunk), cipher.final()]);
+                    const encrypted = runChunk(cipher, chunk);
                     callback(null, encrypted);
                 } catch (err) {
                     callback(err as Error);
@@ -58,7 +71,7 @@ export class AES_256_CTR extends Base {
                 try {
                     const iv = self.ivForChunk(chunkIndex++);
                     const decipher = createDecipheriv(self.algorithm, self.key.key, iv);
-                    const decrypted = Buffer.concat([decipher.update(chunk), decipher.final()]);
+                    const decrypted = runChunk(decipher, chunk);
                     callback(null, decrypted);
                 } catch (err) {
                     callback(err as Error);
@@ -92,7 +105,7 @@ export class AES_256_CTR extends Base {
             const chunk = data.subarray(chunkIndex * this.CHUNK_SIZE, (chunkIndex + 1) * this.CHUNK_SIZE);
             const iv = this.ivForChunk(chunkIndex);
             const cipher = createCipheriv(this.algorithm, this.key.key, iv);
-            const encrypted = Buffer.concat([cipher.update(chunk), cipher.final()]);
+            const encrypted = runChunk(cipher, chunk);
             res.push(encrypted);
             chunkIndex++;
         }
@@ -107,7 +120,7 @@ export class AES_256_CTR extends Base {
             const chunk = data.subarray(chunkIndex * this.CHUNK_SIZE, (chunkIndex + 1) * this.CHUNK_SIZE);
             const iv = this.ivForChunk(chunkIndex);
             const decipher = createDecipheriv(this.algorithm, this.key.key, iv);
-            const decrypted = Buffer.concat([decipher.update(chunk), decipher.final()]);
+            const decrypted = runChunk(decipher, chunk);
             res.push(decrypted);
             chunkIndex++;
         }
@@ -122,7 +135,7 @@ export class AES_256_CTR extends Base {
         for await (const chunk of r) {
             const iv = this.ivForChunk(chunkIndex);
             const cipher = createCipheriv(this.algorithm, this.key.key, iv);
-            const encrypted = Buffer.concat([cipher.update(chunk), cipher.final()]);
+            const encrypted = runChunk(cipher, chunk);
             await new Promise((res) => w.write(encrypted, res));
             chunkIndex++;
         }
@@ -137,7 +150,7 @@ export class AES_256_CTR extends Base {
         for await (const chunk of r) {
             const iv = this.ivForChunk(chunkIndex);
             const decipher = createDecipheriv(this.algorithm, this.key.key, iv);
-            const decrypted = Buffer.concat([decipher.update(chunk), decipher.final()]);
+            const decrypted = runChunk(decipher, chunk);
             await new Promise((res) => w.write(decrypted, res));
             chunkIndex++;
         }
@@ -153,7 +166,7 @@ export class AES_256_CTR extends Base {
             transform(chunk, _encoding, callback) {
                 const iv = self.ivForChunk(chunkIndex);
                 const cipher = createCipheriv(self.algorithm, self.key.key, iv);
-                const encrypted = Buffer.concat([cipher.update(chunk), cipher.final()]);
+                const encrypted = runChunk(cipher, chunk);
 
                 let sliceStart = 0;
                 let sliceEnd = encrypted.length;
@@ -194,7 +207,7 @@ export class AES_256_CTR extends Base {
             transform(chunk, _encoding, callback) {
                 const iv = self.ivForChunk(chunkIndex);
                 const decipher = createDecipheriv(self.algorithm, self.key.key, iv);
-                const decrypted = Buffer.concat([decipher.update(chunk), decipher.final()]);
+                const decrypted = runChunk(decipher, chunk);
 
                 let sliceStart = 0;
                 let sliceEnd = decrypted.length;

@@ -17,6 +17,16 @@ export class FixedChunkTransform extends Transform {
         this.totalLength += chunk.length;
 
         while (this.totalLength >= this.chunkSize) {
+            const first = this.buffers[0];
+            if (first.length >= this.chunkSize) {
+                // The whole chunk is in one buffer: pass a view of it on, no copy.
+                this.push(first.subarray(0, this.chunkSize));
+                if (first.length === this.chunkSize) this.buffers.shift();
+                else this.buffers[0] = first.subarray(this.chunkSize);
+                this.totalLength -= this.chunkSize;
+                continue;
+            }
+
             let out = Buffer.allocUnsafe(this.chunkSize);
             let offset = 0;
 
